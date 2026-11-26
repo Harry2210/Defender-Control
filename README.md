@@ -2,7 +2,6 @@
 
 A portable Windows Defender management tool for Windows 10/11. Quickly disable or enable Windows Defender with a single click.
 
-![Screenshot](docs/screenshot-main.png)
 
 ## Features
 
@@ -26,57 +25,6 @@ A portable Windows Defender management tool for Windows 10/11. Quickly disable o
 2. Right-click → Run as Administrator
 3. Click **Disable Windows Defender** or **Enable Windows Defender**
 
-### Command Line
-
-```
-DefenderControl.exe /q       Query status (exit code: 0=running, 1=off, 2=cannot start)
-DefenderControl.exe /hide    Start minimized to notification area
-DefenderControl.exe /help    Show help
-```
-
-## Building from Source
-
-```powershell
-# Build the project
-.\build.ps1
-
-# Build with test harness
-.\build.ps1 -Tests
-```
-
-Requires the .NET Framework 4.x C# compiler (`csc.exe`), which is included with Windows.
-
-## Project Structure
-
-```
-├── src/
-│   ├── Program.cs                      # Entry point, CLI parsing
-│   ├── MainForm.cs                     # Main window UI
-│   ├── MainForm.Actions.cs             # Button/menu action handlers
-│   ├── AboutForm.cs                    # About dialog
-│   └── Core/
-│       ├── DefenderManager.cs          # Defender status detection
-│       ├── DefenderManager.Disable.cs  # Disable logic (Group Policy, services, IFEO)
-│       ├── DefenderManager.Enable.cs   # Enable logic (restore services, clear policies)
-│       ├── GroupPolicyUtil.cs           # Local GPO Registry.pol manipulation
-│       ├── TrustedInstaller.cs         # TrustedInstaller token elevation
-│       ├── ServiceControl.cs           # Windows service management
-│       ├── BackupManager.cs            # Service start-type backup/restore
-│       ├── UiTheme.cs                  # Icons, colors, shield rendering
-│       ├── AppSettings.cs              # INI-based settings
-│       ├── LanguageManager.cs          # Multi-language support
-│       └── ...
-├── tests/                              # Test scripts
-├── docs/                               # Documentation assets
-├── app.png                             # Application icon (PNG)
-├── icon_on.png                         # Defender running shield icon
-├── icon_off.png                        # Defender disabled shield icon
-├── app.ico                             # Compile-time PE icon
-├── app.manifest                        # UAC manifest (requireAdministrator)
-├── dControl.ini                        # Language strings and settings
-└── build.ps1                           # Build script
-```
-
 ## How It Works
 
 1. **Elevates to TrustedInstaller** — Required to modify Defender's protected services
@@ -91,7 +39,7 @@ After disabling, Windows Security shows *"Your Virus & threat protection is mana
 
 ## Credits
 
-Created by Harry. Inspired by [dControl](https://www.sordum.org/) by Sordum.
+Created by Harry. 
 
 ## License
 
