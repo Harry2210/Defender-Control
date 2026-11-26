@@ -1,0 +1,14 @@
+# Build output
+bin/
+*.pdb
+
+# Logs
+*.log
+
+# User settings
+*.user
+
+# IDE
+.vs/
+*.suo
+*.sln.docstates
