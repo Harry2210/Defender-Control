@@ -512,8 +512,12 @@ namespace DefenderControlRebuild
             Icon oldBig = _appIcon;
             Icon oldSmall = _smallIcon;
 
-            _appIcon = UiTheme.CreateIcon(32, state);
-            _smallIcon = UiTheme.CreateIcon(16, state);
+            // Keep the application PNG as the window/taskbar icon.  The Defender
+            // state is already represented by the shield in the window, so changing
+            // this icon on every refresh makes Windows show a state icon instead of
+            // the application's identity in the taskbar.
+            _appIcon = UiTheme.CreateAppIcon();
+            _smallIcon = UiTheme.CreateAppIcon();
 
             Icon = _appIcon;
             if (_tray != null)

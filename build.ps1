@@ -18,6 +18,93 @@ if (-not (Test-Path $csc)) {
 
 New-Item -ItemType Directory -Force -Path $bin | Out-Null
 
+# csc needs an .ico file for the executable resource. Generate it from the
+# canonical PNG so the file, taskbar, and window icons always share app.png.
+$appPng = Join-Path $root 'app.png'
+$buildIcon = Join-Path $bin 'app-build.ico'
+if (-not (Test-Path $appPng)) {
+    throw "Required application icon not found: $appPng"
+}
+Add-Type -AssemblyName System.Drawing
+$sourceBitmap = $null
+$iconStream = $null
+$iconWriter = $null
+try {
+    # Write a multi-resolution, 32-bit ICO from app.png. csc requires ICO
+    # input for /win32icon, and Windows requests the smaller versions for
+    # taskbar and title-bar rendering.
+    $sourceBitmap = [System.Drawing.Bitmap]::new($appPng)
+    $iconSizes = @(16, 32, 48, 256)
+    $entrySizes = @()
+    foreach ($size in $iconSizes) {
+        $pixelBytes = $size * $size * 4
+        $maskBytes = ((($size + 31) / 32) -as [int]) * 4 * $size
+        $entrySizes += 40 + $pixelBytes + $maskBytes
+    }
+    $iconStream = [System.IO.File]::Open($buildIcon, [System.IO.FileMode]::Create)
+    $iconWriter = [System.IO.BinaryWriter]::new($iconStream)
+    $iconWriter.Write([UInt16]0)       # ICONDIR.reserved
+    $iconWriter.Write([UInt16]1)       # ICONDIR.type (icon)
+    $iconWriter.Write([UInt16]$iconSizes.Count)
+    $offset = 6 + (16 * $iconSizes.Count)
+    for ($i = 0; $i -lt $iconSizes.Count; $i++) {
+        $size = $iconSizes[$i]
+        $iconWriter.Write([byte]$(if ($size -eq 256) { 0 } else { $size }))
+        $iconWriter.Write([byte]$(if ($size -eq 256) { 0 } else { $size }))
+        $iconWriter.Write([byte]0)
+        $iconWriter.Write([byte]0)
+        $iconWriter.Write([UInt16]1)
+        $iconWriter.Write([UInt16]32)
+        $iconWriter.Write([UInt32]$entrySizes[$i])
+        $iconWriter.Write([UInt32]$offset)
+        $offset += $entrySizes[$i]
+    }
+    foreach ($size in $iconSizes) {
+        $iconBitmap = $null
+        $graphics = $null
+        try {
+            $iconBitmap = [System.Drawing.Bitmap]::new($size, $size,
+                [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+            $graphics = [System.Drawing.Graphics]::FromImage($iconBitmap)
+            $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $graphics.DrawImage($sourceBitmap, 0, 0, $size, $size)
+            $pixelBytes = $size * $size * 4
+            $maskStride = ((($size + 31) / 32) -as [int]) * 4
+            $maskBytes = $maskStride * $size
+            $iconWriter.Write([UInt32]40)
+            $iconWriter.Write([Int32]$size)
+            $iconWriter.Write([Int32]($size * 2))
+            $iconWriter.Write([UInt16]1)
+            $iconWriter.Write([UInt16]32)
+            $iconWriter.Write([UInt32]0)
+            $iconWriter.Write([UInt32]$pixelBytes)
+            $iconWriter.Write([Int32]0)
+            $iconWriter.Write([Int32]0)
+            $iconWriter.Write([UInt32]0)
+            $iconWriter.Write([UInt32]0)
+            for ($y = $size - 1; $y -ge 0; $y--) {
+                for ($x = 0; $x -lt $size; $x++) {
+                    $pixel = $iconBitmap.GetPixel($x, $y)
+                    $iconWriter.Write([byte]$pixel.B)
+                    $iconWriter.Write([byte]$pixel.G)
+                    $iconWriter.Write([byte]$pixel.R)
+                    $iconWriter.Write([byte]$pixel.A)
+                }
+            }
+            $iconWriter.Write([byte[]]::new($maskBytes))
+        }
+        finally {
+            if ($graphics) { $graphics.Dispose() }
+            if ($iconBitmap) { $iconBitmap.Dispose() }
+        }
+    }
+}
+finally {
+    if ($iconWriter) { $iconWriter.Dispose() }
+    elseif ($iconStream) { $iconStream.Dispose() }
+    if ($sourceBitmap) { $sourceBitmap.Dispose() }
+}
+
 $references = @(
     'System.dll',
     'System.Core.dll',
@@ -33,12 +120,12 @@ if ($sources.Count -eq 0) {
 }
 
 $out = Join-Path $bin 'DefenderControl.exe'
-# Embed PNGs as managed resources for portable single-EXE mode
+# Embed PNGs and INI as managed resources for portable single-EXE mode
 $resources = @()
-foreach ($png in @('app.png','icon_on.png','icon_off.png')) {
-    $pngPath = Join-Path $root $png
-    if (Test-Path $pngPath) {
-        $resources += ('/resource:' + $pngPath + ',' + $png)
+foreach ($res in @('app.png','icon_on.png','icon_off.png','dControl.ini')) {
+    $resPath = Join-Path $root $res
+    if (Test-Path $resPath) {
+        $resources += ('/resource:' + $resPath + ',' + $res)
     }
 }
 
@@ -47,10 +134,9 @@ $cscArgs = @(
     '/target:winexe',
     '/platform:anycpu',
     '/optimize+',
-    '/debug:pdbonly',
     ('/out:' + $out),
     ('/win32manifest:' + (Join-Path $root 'app.manifest')),
-    ('/win32icon:' + (Join-Path $root 'app.ico'))
+    ('/win32icon:' + $buildIcon)
 ) + $resources + $references + $sources
 
 Write-Host "Compiling $($sources.Count) source files..."
@@ -59,22 +145,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "Compilation failed with exit code $LASTEXITCODE"
 }
 
-Copy-Item (Join-Path $root 'dControl.ini') $bin -Force
-# Copy PNG files to bin so UiTheme loads them directly at runtime
-foreach ($f in @('app.png','icon_on.png','icon_off.png')) {
-    $p = Join-Path $root $f
-    if (Test-Path $p) { Copy-Item $p $bin -Force }
-}
-foreach ($doc in @('README.md', 'ANALYSIS.md')) {
-    $p = Join-Path $root $doc
-    if (Test-Path $p) { Copy-Item $p $bin -Force }
-}
-$docs = Join-Path $root 'docs'
-if (Test-Path $docs) {
-    $destDocs = Join-Path $bin 'docs'
-    New-Item -ItemType Directory -Force -Path $destDocs | Out-Null
-    Copy-Item (Join-Path $docs '*') $destDocs -Recurse -Force
-}
+Remove-Item -LiteralPath $buildIcon -Force -ErrorAction SilentlyContinue
 
 if ($Tests) {
     $harness = Join-Path $bin 'TestHarness.exe'

@@ -213,6 +213,20 @@ namespace DefenderControlRebuild.Core
         {
             if (_cachedAppIcon == null)
             {
+                // Prefer the icon embedded in the EXE. Windows uses this native
+                // icon handle for a directly-running taskbar button; the build
+                // script derives it from app.png, so it remains the single source.
+                try
+                {
+                    string exePath = Assembly.GetExecutingAssembly().Location;
+                    if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath))
+                        _cachedAppIcon = Icon.ExtractAssociatedIcon(exePath);
+                }
+                catch { }
+            }
+
+            if (_cachedAppIcon == null)
+            {
                 Bitmap src = LoadPngFile("app.png");
                 if (src != null)
                 {
@@ -250,19 +264,6 @@ namespace DefenderControlRebuild.Core
 
             if (_cachedAppIcon != null)
                 return (Icon)_cachedAppIcon.Clone();
-
-            // Fallback: embedded exe resource icon.
-            try
-            {
-                string exePath = Assembly.GetExecutingAssembly().Location;
-                if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath))
-                {
-                    _cachedAppIcon = Icon.ExtractAssociatedIcon(exePath);
-                    if (_cachedAppIcon != null)
-                        return (Icon)_cachedAppIcon.Clone();
-                }
-            }
-            catch { }
 
             return CreateIcon(32, DefenderState.Running);
         }

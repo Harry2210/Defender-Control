@@ -94,8 +94,8 @@ namespace DefenderControlRebuild
 
             if (!File.Exists(IniPath))
             {
-                try { AppSettings.CreateDefaultIni(IniPath); }
-                catch (Exception ex) { Logger.Exception("CreateDefaultIni", ex); }
+                try { ExtractEmbeddedIni(IniPath); }
+                catch (Exception ex) { Logger.Exception("ExtractEmbeddedIni", ex); }
             }
 
             bool created;
@@ -167,6 +167,29 @@ namespace DefenderControlRebuild
                 Logger.Exception("RunTrustedInstallerWorker.Save", ex);
             }
             return result.Success ? 0 : 1;
+        }
+
+        private static void ExtractEmbeddedIni(string targetPath)
+        {
+            string directory = Path.GetDirectoryName(targetPath);
+            if (!string.IsNullOrEmpty(directory))
+                Directory.CreateDirectory(directory);
+
+            using (Stream source = Assembly.GetExecutingAssembly()
+                .GetManifestResourceStream("dControl.ini"))
+            {
+                if (source == null)
+                {
+                    AppSettings.CreateDefaultIni(targetPath);
+                    return;
+                }
+
+                using (FileStream destination = new FileStream(targetPath, FileMode.Create,
+                    FileAccess.Write, FileShare.None))
+                {
+                    source.CopyTo(destination);
+                }
+            }
         }
 
         private static void ShowHelp()
